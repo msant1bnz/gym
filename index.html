@@ -97,10 +97,13 @@ h1.day .dot{width:14px;height:14px}
 .btn:disabled{opacity:.35}
 .btn.ghost.small{font-size:14px}
 
+.steps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px;font-size:16px}
+.steps li::marker{color:var(--muted)}
+
 /* tab bar */
 .tabbar{position:fixed;left:0;right:0;bottom:0;height:calc(64px + var(--sab));padding-bottom:var(--sab);
   background:rgba(28,28,30,.72);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
-  border-top:1px solid rgba(255,255,255,.08);display:grid;grid-template-columns:repeat(3,1fr);z-index:10}
+  border-top:1px solid rgba(255,255,255,.08);display:grid;grid-template-columns:repeat(4,1fr);z-index:10}
 .tabbar button{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--muted)}
 .tabbar button.on{color:var(--accent)}
 
@@ -128,7 +131,10 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--mu
 .stepper button{width:44px;height:36px;border:0;background:transparent;font-size:20px}
 .stepper span{min-width:28px;text-align:center;font-weight:600}
 
-.chart{width:100%;height:auto;display:block}
+.chart{width:100%;height:auto;display:block;flex:none}
+.sheet>*{flex-shrink:0}
+.seg button{white-space:nowrap;padding:0 2px;min-width:0}
+.seg.many button{font-size:12.5px;letter-spacing:-.01em}
 .toast{position:fixed;left:50%;bottom:calc(var(--sab) + 84px);transform:translateX(-50%);background:#2C2C2E;color:#fff;padding:10px 16px;border-radius:14px;font-size:15px;z-index:40;animation:fade .2s}
 
 /* respuesta al tocar (estilo iOS): se aplica al apoyar el dedo y vuelve con rebote al soltar */
@@ -339,6 +345,12 @@ function load() {
 }
 const PALETTE = ['#FF453A', '#0A84FF', '#30D158', '#FF9F0A', '#FFD60A', '#64D2FF', '#FF375F', '#5E5CE6', '#AC8E68'];
 const clone = x => JSON.parse(JSON.stringify(x));
+const EMPUJE_TIRON = {
+  'Empuje 1': [['press-inclinado', 3], ['press-declinado', 2], ['cruce-alto-a-bajo', 2], ['elevaciones-laterales', 3], ['extension-de-triceps-sobre-la-cabeza', 3]],
+  'Tirón 1': [['jalon-al-pecho', 3], ['remo-en-t', 3], ['deltoides-posterior', 2], ['curl-bayesiano', 3], ['crunch-abdominal', 2]],
+  'Empuje 2': [['press-inclinado', 3], ['pec-deck', 3], ['press-de-hombro', 2], ['elevaciones-laterales', 2], ['extension-de-triceps-sobre-la-cabeza', 3]],
+  'Tirón 2': [['remo-gironda', 3], ['remo-en-t', 3], ['deltoides-posterior', 2], ['curl-predicador', 3], ['crunch-abdominal', 2]],
+};
 // Lleva datos de versiones anteriores (una sola rutina) al formato con varias rutinas. No toca las sesiones.
 function migrate(d) {
   if (!('active' in d)) d.active = null;
@@ -357,6 +369,19 @@ function migrate(d) {
     delete c.days; delete c.dayColors;
   }
   if (!c.routines[c.routine]) c.routine = Object.keys(c.routines)[0];
+  // Rutina armada el 31-12-2026: se agrega una sola vez y no se activa sola
+  if (!c.agregadas) c.agregadas = {};
+  if (!c.agregadas.empujeTiron) {
+    const cp = c.exercises['curl-predicador'];
+    if (cp) { delete cp.archivado; if (cp.name === 'Curl predicador') cp.name = 'Curl Scott con mancuerna'; if (!cp.escalas.some(e => e.includes(15))) cp.escalas.push([10, 12.5, 15, 17.5, 20]); }
+    const r = { name: 'Empuje / Tirón', days: {}, dayColors: { 'Empuje 1': '#FF453A', 'Tirón 1': '#0A84FF', 'Empuje 2': '#FF9F0A', 'Tirón 2': '#5E5CE6' }, sets: {} };
+    for (const [day, list] of Object.entries(EMPUJE_TIRON)) {
+      const ok = list.filter(([id]) => c.exercises[id]);
+      r.days[day] = ok.map(([id]) => id);
+      ok.forEach(([id, n]) => { r.sets[day + '/' + id] = n; });
+    }
+    c.routines['empuje-tiron'] = r; c.agregadas.empujeTiron = 1;
+  }
   return d;
 }
 try { if (!localStorage.getItem(KEY + '.antes')) { const o = localStorage.getItem(KEY); if (o) localStorage.setItem(KEY + '.antes', o); } } catch (e) {}
@@ -416,6 +441,7 @@ const icon = {
   circleOk: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#BF5AF2" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>',
   train: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/></svg>',
   prog: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
+  food: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v7a2.5 2.5 0 0 1-5 0V3M4.5 3v18"/><path d="M20 21V3c-3 1-5 4-5 8v2h5"/></svg>',
   cal: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
   more: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
   gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg>',
@@ -478,7 +504,7 @@ function finishSession() {
 // ---------- vistas ----------
 function tabbar() {
   const b = (t, label, ic) => `<button type="button" class="${ui.tab === t ? 'on' : ''}" data-act="tab" data-t="${t}">${ic}${label}</button>`;
-  return `<nav class="tabbar">${b('entrenar', 'Entrenar', icon.train)}${b('calendario', 'Calendario', icon.cal)}${b('progreso', 'Progreso', icon.prog)}</nav>`;
+  return `<nav class="tabbar">${b('entrenar', 'Entrenar', icon.train)}${b('comida', 'Comida', icon.food)}${b('calendario', 'Calendario', icon.cal)}${b('progreso', 'Progreso', icon.prog)}</nav>`;
 }
 
 function viewInicio() {
@@ -673,7 +699,7 @@ function sheetAjustes() {
 }
 function renderSheet() {
   if (!ui.sheet) return '';
-  const f = { editar: sheetEditar, ejercicios: sheetEjercicios, agregar: sheetAgregar, menu: sheetMenu, dia: sheetDia, otrodia: sheetOtroDia, ajustes: sheetAjustes }[ui.sheet];
+  const f = { editar: sheetEditar, ejercicios: sheetEjercicios, agregar: sheetAgregar, menu: sheetMenu, dia: sheetDia, otrodia: sheetOtroDia, ajustes: sheetAjustes, plato: sheetPlato, receta: sheetReceta, peso: sheetPeso, metas: sheetMetas }[ui.sheet];
   if (!f || (['editar', 'ejercicios', 'agregar', 'menu'].includes(ui.sheet) && !db.active)) return '';
   return `<div class="scrim" data-act="closeSheet"></div><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${f()}</div>`;
 }
@@ -719,7 +745,7 @@ function viewRutina() {
   return `<main class="screen full">
     <div class="row"><button type="button" class="btn ghost" data-act="rCancel">Cancelar</button><button type="button" class="btn ghost" style="font-weight:600" data-act="rSave">Guardar</button></div>
     <label class="f">Nombre de la rutina<input class="field" data-ch="rName" value="${esc(R.name)}"></label>
-    <div class="seg">${days.map(d => `<button type="button" class="${d === r.day ? 'on' : ''}" data-act="rDay" data-day="${esc(d)}">${esc(dayLabel(d))}</button>`).join('')}<button type="button" data-act="rAddDay" aria-label="Agregar día">+ Día</button></div>
+    <div class="seg ${days.length > 2 ? 'many' : ''}">${days.map(d => `<button type="button" class="${d === r.day ? 'on' : ''}" data-act="rDay" data-day="${esc(d)}">${esc(dayLabel(d))}</button>`).join('')}<button type="button" data-act="rAddDay" aria-label="Agregar día">+ Día</button></div>
     ${r.adding ? `<div class="card" style="gap:10px"><label class="f">Nombre del día nuevo<input class="field" id="rDayName" placeholder="Ej: Pierna"></label>
       <div style="display:flex;gap:10px;flex-wrap:wrap">${PALETTE.map(c => `<button type="button" class="swatch ${c === r.newColor ? 'on' : ''}" style="background:${c}" data-act="rNewColor" data-c="${c}" aria-label="Color ${c}"></button>`).join('')}</div>
       <div class="grid2"><button type="button" class="btn sm" data-act="rAddDayCancel">Cancelar</button><button type="button" class="btn sm primary" style="min-height:42px;font-size:15px" data-act="rAddDayOk">Crear día</button></div></div>` : `
@@ -801,6 +827,101 @@ function chart(pts, metric) {
   months.forEach((m, k) => { if (k % every === 0) svg += `<text x="${X(m).toFixed(1)}" y="${H - 6}" fill="#8E8E93" font-size="11" text-anchor="middle">${new Date(m).toLocaleDateString('es-CL', { month: 'short' }).replace('.', '')}</text>`; });
   const legend = metric === 'kg' ? `<div class="row xs muted" style="justify-content:flex-start;gap:14px"><span><span style="color:#BF5AF2">━</span> peso</span><span><span style="color:#8E8E93">━</span> reps</span><span>┊ cambio de máquina</span></div>` : `<div class="xs muted">● naranjo: mejor marca · ┊ cambio de máquina</div>`;
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de progreso">${svg}</svg>${legend}`;
+}
+
+// ---------- comida ----------
+// El registro lo escribe Claude en el repositorio, cifrado (AES-GCM). La app solo lo lee; la clave vive en este teléfono.
+const FKEY = 'gymapp.comida.clave', FDATA = 'gymapp.comida';
+const FURL = ['https://api.github.com/repos/msant1bnz/gym/contents/comida.enc.json', 'comida.enc.json'];
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+let food = null; try { food = JSON.parse(lsGet(FDATA)); } catch (e) {}
+const b64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+async function openFood(code, box) {
+  const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code));
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(box.iv) }, key, b64(box.data))));
+}
+const cleanCode = c => (c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+async function fetchBox() {
+  for (const u of FURL) {
+    try { const r = await fetch(u + '?t=' + Date.now(), { cache: 'no-store', headers: u.startsWith('http') ? { Accept: 'application/vnd.github.raw+json' } : {} }); if (r.ok) { const j = await r.json(); if (j.iv && j.data) return j; } } catch (e) {}
+  }
+  return null;
+}
+let syncing = false;
+async function syncFood(code) {
+  const c = code || lsGet(FKEY); if (!c || syncing) return 'sin clave';
+  syncing = true;
+  try {
+    const box = await fetchBox(); if (!box) return 'red';
+    let d; try { d = await openFood(c, box); } catch (e) { return 'clave'; }
+    const t = JSON.stringify(d), changed = t !== JSON.stringify(food);
+    food = d; lsSet(FDATA, t); if (code) lsSet(FKEY, code);
+    if ((changed || code) && ui.tab === 'comida' && !ui.view && !ui.sheet) render();
+    return 'ok';
+  } finally { syncing = false; }
+}
+const n0 = x => Math.round(x || 0).toLocaleString('es-CL');
+const MAC = [['kcal', 'Calorías', ''], ['p', 'Proteína', ' g'], ['c', 'Carbohidratos', ' g'], ['g', 'Grasa', ' g']];
+const sumMac = l => l.reduce((a, x) => { MAC.forEach(([k]) => { a[k] += +x[k] || 0; }); return a; }, { kcal: 0, p: 0, c: 0, g: 0 });
+const foodDay = iso => (food && food.dias && food.dias[iso]) || { comidas: [] };
+function weights() { return Object.entries((food && food.dias) || {}).filter(([, d]) => d.peso).map(([k, d]) => ({ date: k, time: L.parseDate(k).getTime(), v: d.peso })).sort((a, b) => a.time - b.time); }
+// Promedio de los 7 días que terminan en cada pesada: el peso de un solo día varía por agua y comida
+function weekAvg(w, time) { const l = w.filter(x => x.time <= time && x.time > time - 7 * D); return l.length ? l.reduce((a, x) => a + x.v, 0) / l.length : null; }
+const kg1 = x => (Math.round(x * 10) / 10).toFixed(1).replace('.', ',');
+function goalBar(label, v, goal, unit, note) {
+  const pct = Math.min(100, Math.round(v / goal * 100));
+  return `<div style="display:flex;flex-direction:column;gap:8px"><div class="row" style="align-items:baseline"><span class="muted">${label}</span><span class="num"><b style="font-size:28px;letter-spacing:-.02em">${n0(v)}</b><span class="muted"> / ${note || n0(goal)}${unit}</span></span></div><div class="bar" role="img" aria-label="${pct}% de la meta de ${label.toLowerCase()}"><i style="width:${pct}%"></i></div></div>`;
+}
+function viewComida() {
+  if (!food) return `<main class="screen"><h1>Comida</h1><section class="card"><b>Conecta tu registro</b><span class="small muted">Pega la clave que te dio Claude en el chat. Se hace una sola vez.</span>
+    <input class="field" id="foodKey" placeholder="Clave" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Clave del registro"><button type="button" class="btn primary" data-act="foodConnect">Conectar</button></section></main>${tabbar()}`;
+  const today = L.isoDate(new Date()), iso = ui.foodDate || today, d = foodDay(iso), l = d.comidas || [], t = sumMac(l), m = food.metas;
+  const w = weights(), lw = w[w.length - 1], avg = lw ? weekAvg(w, lw.time) : null;
+  return `<main class="screen">
+    <div class="row"><button type="button" class="iconbtn" data-act="foodNav" data-d="-1" aria-label="Día anterior">${icon.back}</button>
+      <h1 style="font-size:24px">${iso === today ? 'Hoy' : esc(cap(fmtDate(iso, { weekday: 'long', day: 'numeric', month: 'short' })))}</h1>
+      <button type="button" class="iconbtn" data-act="foodNav" data-d="1" aria-label="Día siguiente" style="visibility:${iso >= today ? 'hidden' : 'visible'}"><span style="display:flex;transform:scaleX(-1)">${icon.back}</span></button></div>
+    <section class="card" style="gap:18px">${goalBar('Calorías', t.kcal, m.kcal, '')}${goalBar('Proteína', t.p, m.p[0], ' g', `${m.p[0]}–${m.p[1]}`)}</section>
+    ${l.length ? `<div class="list">${l.map((x, i) => `<button type="button" class="li" data-act="foodOpen" data-i="${i}"><span class="grow">${esc(x.nombre)}<span class="sub">${esc(x.m)}</span></span><span class="num" style="text-align:right">${n0(x.kcal)}<span class="sub">${n0(x.p)} g prot.</span></span></button>`).join('')}</div>`
+      : `<span class="muted" style="text-align:center;padding:12px 0">Sin comidas registradas. Cuéntale a Claude qué comiste.</span>`}
+    <div class="list">
+      <button type="button" class="li" data-act="sheet" data-s="peso"><span class="grow">Peso</span><span class="muted num">${d.peso ? kg1(d.peso) + ' kg' : avg ? 'promedio ' + kg1(avg) + ' kg' : 'sin datos'}</span>${icon.chev}</button>
+      <button type="button" class="li" data-act="sheet" data-s="metas"><span class="grow">Metas</span>${icon.chev}</button>
+    </div>
+    <p class="eyebrow">Recetas</p>
+    <div class="list">${Object.entries(food.recetas || {}).map(([k, r]) => `<button type="button" class="li" data-act="foodRecipe" data-id="${esc(k)}"><span class="grow">${esc(r.nombre)}</span><span class="small muted num">${n0(r.versiones[0].kcal)} kcal</span>${icon.chev}</button>`).join('')}</div></main>${tabbar()}`;
+}
+const macTable = x => `<div class="list">${MAC.map(([k, n, u]) => `<div class="li" style="min-height:44px"><span class="grow">${n}</span><span class="num">${n0(x[k])}${u}</span></div>`).join('')}</div>`;
+const itemRows = l => `<div class="list">${l.map(x => `<div class="li"><span class="grow">${esc(x.n)}<span class="sub">${esc(x.q || '')}</span></span><span class="num" style="text-align:right">${n0(x.kcal)} kcal<span class="sub">P ${n0(x.p)} · C ${n0(x.c)} · G ${n0(x.g)}</span></span></div>`).join('')}</div>`;
+function sheetPlato() {
+  const x = (foodDay(ui.foodDate || L.isoDate(new Date())).comidas || [])[ui.foodIdx]; if (!x) return '';
+  return `${sheetHead(esc(x.nombre))}${x.nota ? `<span class="small muted">${esc(x.nota)}</span>` : ''}${macTable(x)}${x.items && x.items.length ? `<p class="eyebrow">Por alimento</p>${itemRows(x.items)}` : ''}${x.receta && food.recetas[x.receta] ? `<button type="button" class="btn" data-act="foodRecipe" data-id="${esc(x.receta)}">Ver receta</button>` : ''}`;
+}
+function sheetReceta() {
+  const r = food.recetas[ui.foodRec]; if (!r) return '';
+  return `${sheetHead(esc(r.nombre))}<span class="small muted">${esc(r.detalle || '')}</span>
+    ${r.versiones.map(v => `<div><p class="eyebrow" style="margin-bottom:8px">${esc(v.nombre)}</p>${macTable(v)}</div>`).join('')}
+    <p class="eyebrow">Ingredientes${r.rinde > 1 ? `, para ${r.rinde}` : ''}</p>${itemRows(r.items)}
+    ${r.pasos && r.pasos.length ? `<p class="eyebrow">Preparación</p><ol class="steps">${r.pasos.map(p => `<li>${esc(p)}</li>`).join('')}</ol>` : ''}`;
+}
+function sheetPeso() {
+  const w = weights(), m = food.metas;
+  if (!w.length) return `${sheetHead('Peso')}<span class="muted">Partes desde ${kg1(m.pesoInicial)} kg. Dile a Claude cuánto pesas cada mañana y aquí verás la tendencia.</span>`;
+  const last = w[w.length - 1], a = weekAvg(w, last.time), b = weekAvg(w, last.time - 7 * D);
+  return `${sheetHead('Peso')}<div><span class="num" style="font-size:32px;font-weight:700;letter-spacing:-.02em">${kg1(a)} kg</span><span class="small muted" style="display:block">Promedio de 7 días${b && w[0].time <= last.time - 7 * D ? ` · ${a >= b ? '+' : '−'}${kg1(Math.abs(a - b))} kg contra la semana anterior` : ''}</span></div>
+    ${w.length > 1 ? weightChart(w) : ''}<div class="list">${w.slice(-30).reverse().map(x => `<div class="li" style="min-height:44px"><span class="grow muted">${esc(fmtDate(x.date, { weekday: 'short', day: 'numeric', month: 'short' }))}</span><span class="num">${kg1(x.v)} kg</span></div>`).join('')}</div>`;
+}
+function weightChart(w) {
+  const l = w.slice(-90), W = 340, H = 130, pr = 36, av = l.map(x => weekAvg(w, x.time)), all = l.map(x => x.v).concat(av), lo = Math.min(...all) - .3, hi = Math.max(...all) + .3;
+  const X = t => 6 + (t - l[0].time) / (l[l.length - 1].time - l[0].time) * (W - pr - 6), Y = v => 8 + (1 - (v - lo) / (hi - lo)) * (H - 16);
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Peso diario y promedio de 7 días">${[lo + .3, hi - .3].map(v => `<line x1="0" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#3A3A3C"/><text x="${W - pr + 4}" y="${Y(v) + 4}" fill="#8E8E93" font-size="11">${kg1(v)}</text>`).join('')}
+    ${l.map(x => `<circle cx="${X(x.time).toFixed(1)}" cy="${Y(x.v).toFixed(1)}" r="2.5" fill="#8E8E93"/>`).join('')}<polyline fill="none" stroke="#BF5AF2" stroke-width="2.5" stroke-linejoin="round" points="${l.map((x, i) => `${X(x.time).toFixed(1)},${Y(av[i]).toFixed(1)}`).join(' ')}"/></svg><span class="xs muted">Línea: promedio de 7 días. Puntos: cada pesada.</span>`;
+}
+function sheetMetas() {
+  const m = food.metas;
+  return `${sheetHead('Metas')}<div class="list">${m.lista.map(x => `<div class="li"><span class="grow">${esc(x.n)}${x.d ? `<span class="sub">${esc(x.d)}</span>` : ''}</span><span class="num">${esc(x.v)}</span></div>`).join('')}</div><span class="small muted">Son estimaciones. Se ajustan según cómo se mueva tu peso.</span>`;
 }
 
 // ---------- calendario ----------
@@ -936,6 +1057,7 @@ function render() {
   else if (ui.view === 'rutinas') html = viewRutinas();
   else if (ui.view === 'resumen') html = viewResumen();
   else if (ui.tab === 'entrenar' && db.active && ui.view === 'serie') html = viewSerie();
+  else if (ui.tab === 'comida') html = viewComida();
   else if (ui.tab === 'calendario') html = viewCalendario();
   else if (ui.tab === 'progreso') html = viewProgreso();
   else html = viewInicio();
@@ -968,7 +1090,7 @@ function closeSheetThen(fn) {
 setInterval(() => { document.querySelectorAll('[data-since]').forEach(el => { el.textContent = dur(Date.now() - +el.dataset.since); }); }, 1000);
 
 const act = {
-  tab: d => { ui.tab = d.t; ui.prog.ex = null; ui.view = d.t === 'entrenar' && db.active ? 'serie' : null; window.scrollTo(0, 0); },
+  tab: d => { ui.tab = d.t; ui.prog.ex = null; ui.view = d.t === 'entrenar' && db.active ? 'serie' : null; window.scrollTo(0, 0); if (d.t === 'comida') { ui.foodDate = null; syncFood(); } },
   home: () => { ui.nav = 'pop'; ui.view = null; ui.tab = 'entrenar'; ui.sheet = null; ui.plan = null; },
   resume: () => { ui.nav = 'push'; ui.view = 'serie'; },
   start: d => { if (db.active) return; startSession(d.day, d.rid); return false; },
@@ -977,6 +1099,10 @@ const act = {
   cumpli: () => { const a = db.active; if (doneCount() && Date.now() - a.lastT < 1500) return false; const t = a.ex[a.cur.id].sets[a.cur.i].target; saveSet(t.kg, t.reps); return false; },
   editSet: () => { ui.edit = { ...db.active.cur }; ui.sheet = 'editar'; },
   undo: () => { const a = db.active, u = a.undo; if (!u) return; const st = a.ex[u.id] && a.ex[u.id].sets[u.i]; if (st && st.done) { if (st.done.pr) a.records = Math.max(0, a.records - 1); st.done = null; a.lastT = u.lastT; a.cur = { id: u.id, i: u.i }; } a.undo = null; ui.rest = null; ui.nav = 'pop'; save(); },
+  foodConnect: () => { const c = cleanCode(document.getElementById('foodKey').value); if (!c) return false; toast('Conectando…'); syncFood(c).then(r => { if (r === 'clave') toast('Esa clave no coincide'); else if (r === 'red') toast('Sin conexión, intenta de nuevo'); else if (r === 'ok') render(); }); return false; },
+  foodNav: d => { const x = L.parseDate(ui.foodDate || L.isoDate(new Date())); x.setDate(x.getDate() + (+d.d)); const iso = L.isoDate(x); if (iso > L.isoDate(new Date())) return false; ui.foodDate = iso; },
+  foodOpen: d => { ui.foodIdx = +d.i; ui.sheet = 'plato'; },
+  foodRecipe: d => { ui.foodRec = d.id; ui.sheet = 'receta'; },
   histAll: d => { ui.hist[d.id] = true; },
   sheet: d => { ui.sheet = d.s; ui.adj = false; ui.replace = null; },
   adj: () => { ui.adj = !ui.adj; },
@@ -1074,6 +1200,8 @@ document.addEventListener('pointermove', e => { if (pressed && pressXY && Math.h
 
 if (db.active) ui.view = 'serie';
 render();
+syncFood();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncFood(); });
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claude.ai') && !location.hostname.includes('claudeusercontent')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
