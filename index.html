@@ -145,6 +145,8 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--mu
 .seg button{transition:background-color .2s ease,opacity .25s ease}
 .seg button.pressed{opacity:.55;transition:opacity .05s}
 .list .li{margin:0 -14px;padding-left:14px;padding-right:14px;width:calc(100% + 28px);transition:background-color .35s ease}
+.list.flat{background:transparent;padding:0}
+.list.flat .li{margin:0;padding-left:0;padding-right:0;width:100%}
 .li.pressed{background-color:rgba(255,255,255,.09);transition:background-color 0s}
 .cal-cell.pressed,.swatch.pressed{transform:scale(.88);transition:transform .08s ease-out}
 
@@ -874,6 +876,16 @@ function goalBar(label, v, goal, unit, note) {
   const pct = Math.min(100, Math.round(v / goal * 100));
   return `<div style="display:flex;flex-direction:column;gap:8px"><div class="row" style="align-items:baseline"><span class="muted">${label}</span><span class="num"><b style="font-size:28px;letter-spacing:-.02em">${n0(v)}</b><span class="muted"> / ${note || n0(goal)}${unit}</span></span></div><div class="bar" role="img" aria-label="${pct}% de la meta de ${label.toLowerCase()}"><i style="width:${pct}%"></i></div></div>`;
 }
+// Lo que falta hoy. Las opciones vienen en el registro (metas.opciones) para poder cambiarlas desde el chat
+function missing(l, t, m) {
+  if (!l.length) return '';
+  const k = Math.round(m.kcal - t.kcal), p = Math.round(m.p[0] - t.p), okK = k < 150, okP = p < 10;
+  if (okK && okP) return `<section class="card" id="falta"><b>Cumpliste el día</b><span class="small muted">No necesitas comer nada más.</span></section>`;
+  const txt = okK ? `Te faltan ${n0(p)} g de proteína` : `Te faltan ${n0(k)} kcal${okP ? '' : ` y ${n0(p)} g de proteína`}`;
+  const has = id => l.some(x => x.receta === id);
+  const ops = (m.opciones || []).filter(o => (okK ? o.prot : k >= o.de && k < o.a) && !(o.receta && has(o.receta)));
+  return `<section class="card" id="falta"><b>${txt}</b>${okK ? '<span class="small muted">Las calorías ya están.</span>' : ''}${ops.length ? `<div class="list flat">${ops.map(o => `<div class="li"><span class="grow">${esc(o.n)}${o.d ? `<span class="sub">${esc(o.d)}</span>` : ''}</span>${o.kcal ? `<span class="num" style="text-align:right">${n0(o.kcal)} kcal<span class="sub">${n0(o.p)} g prot.</span></span>` : ''}</div>`).join('')}</div>` : ''}</section>`;
+}
 function viewComida() {
   if (!food) return `<main class="screen"><h1>Comida</h1><section class="card"><b>Conecta tu registro</b><span class="small muted">Pega la clave que te dio Claude en el chat. Se hace una sola vez.</span>
     <input class="field" id="foodKey" placeholder="Clave" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Clave del registro"><button type="button" class="btn primary" data-act="foodConnect">Conectar</button></section></main>${tabbar()}`;
@@ -884,6 +896,7 @@ function viewComida() {
       <h1 style="font-size:24px">${iso === today ? 'Hoy' : esc(cap(fmtDate(iso, { weekday: 'long', day: 'numeric', month: 'short' })))}</h1>
       <button type="button" class="iconbtn" data-act="foodNav" data-d="1" aria-label="Día siguiente" style="visibility:${iso >= today ? 'hidden' : 'visible'}"><span style="display:flex;transform:scaleX(-1)">${icon.back}</span></button></div>
     <section class="card" style="gap:18px">${goalBar('Calorías', t.kcal, m.kcal, '')}${goalBar('Proteína', t.p, m.p[0], ' g', `${m.p[0]}–${m.p[1]}`)}</section>
+    ${iso === today ? missing(l, t, m) : ''}
     ${l.length ? `<div class="list">${l.map((x, i) => `<button type="button" class="li" data-act="foodOpen" data-i="${i}"><span class="grow">${esc(x.nombre)}<span class="sub">${esc(x.m)}</span></span><span class="num" style="text-align:right">${n0(x.kcal)}<span class="sub">${n0(x.p)} g prot.</span></span></button>`).join('')}</div>`
       : `<span class="muted" style="text-align:center;padding:12px 0">Sin comidas registradas. Cuéntale a Claude qué comiste.</span>`}
     <div class="list">
