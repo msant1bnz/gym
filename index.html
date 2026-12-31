@@ -219,7 +219,9 @@ const Logic = (() => {
     }
     return out;
   }
-  function lastSets(db, exId) { const h = history(db, exId); return h.length ? h[h.length - 1].sets : null; }
+  // Pesos de partida anotados fuera de la app: valen hasta que exista una sesión de esa fecha o posterior
+  function activeRef(db, exId) { const r = db.config.exercises[exId].ref; return r && !history(db, exId).some(h => h.date >= r.date) ? r : null; }
+  function lastSets(db, exId) { const r = activeRef(db, exId); if (r) return r.sets; const h = history(db, exId); return h.length ? h[h.length - 1].sets : null; }
 
   function ladder(ex) { return [...new Set(ex.escalas.flat())].sort((a, b) => a - b); }
   function scaleIndex(ex, kg) {
@@ -264,6 +266,7 @@ const Logic = (() => {
       repsAt[st.kg] = Math.max(repsAt[st.kg] || 0, st.reps);
     };
     for (const h of history(db, exId)) h.sets.forEach(visit);
+    const r = db.config.exercises[exId].ref; if (r) r.sets.forEach(visit);
     (extraSets || []).forEach(visit);
     return { maxKg, maxE, repsAt };
   }
@@ -331,7 +334,7 @@ const Logic = (() => {
     return days[(days.indexOf(s[s.length - 1].day) + 1) % days.length];
   }
 
-  return { e1rm, round1, fmtKg, parseDate, isoDate, sessionTime, sortedSessions, history, lastSets, ladder, scaleIndex, nextKg, targetFor, priorBests, recordFor, points, records, trend, nextDay };
+  return { e1rm, round1, fmtKg, parseDate, isoDate, sessionTime, sortedSessions, history, activeRef, lastSets, ladder, scaleIndex, nextKg, targetFor, priorBests, recordFor, points, records, trend, nextDay };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;
 
@@ -383,6 +386,12 @@ function migrate(d) {
       ok.forEach(([id, n]) => { r.sets[day + '/' + id] = n; });
     }
     c.routines['empuje-tiron'] = r; c.agregadas.empujeTiron = 1;
+  }
+  // Pesos actuales del curl Scott según sus notas: punto de partida hasta que haya una sesión más nueva. No es una sesión.
+  if (!c.agregadas.refScott) {
+    const cp = c.exercises['curl-predicador'];
+    if (cp && !d.sessions.some(s => s.id === 'notas-brazos')) cp.ref = { date: '2026-12-31', sets: [{ kg: 15, reps: 13 }, { kg: 15, reps: 6 }, { kg: 12.5, reps: 9 }] };
+    c.agregadas.refScott = 1;
   }
   return d;
 }
@@ -523,7 +532,6 @@ function viewInicio() {
     <button type="button" class="btn primary big" data-act="resume">Continuar</button>
     <button type="button" class="btn ghost" style="color:var(--red)" data-act="discard">Cancelar entrenamiento</button></main>${tabbar()}`;
   return `<main class="screen">${head}
-    ${notesCard()}
     <div style="margin-top:12px"><h1 class="day">${dayDot(day)}${esc(dayLabel(day))}</h1>
       <span class="muted">${ids.length} ejercicios · ${nSets} series</span></div>
     <div class="plain">${ids.map(id => `<span>${esc(exName(id))}</span>`).join('')}</div>
@@ -532,26 +540,6 @@ function viewInicio() {
     <div class="list"><button type="button" class="li" data-act="openRutinas"><span class="grow">Rutina<span class="sub">${esc(r.name)}</span></span>${icon.chev}</button></div>
     ${last ? `<span class="small muted" style="text-align:center">Último: ${esc(dayLabel(last.day))}, ${esc(fmtDate(last.date, { weekday: 'long', day: 'numeric', month: 'short' }))}</span>` : ''}
   </main>${tabbar()}`;
-}
-
-// Sesión anotada en Notas (capturas del 31-12-2026): se ofrece una vez, con la fecha a elección
-const NOTES = { day: 'Brazos', ex: [
-  ['curl-predicador', [[15, 13], [15, 6], [12.5, 9]]], ['extension-de-triceps-sobre-la-cabeza', [[45, 6], [35, 11], [35, 9]]],
-  ['curl-bayesiano', [[20, 10], [20, 7], [15, 8]]], ['press-de-hombro', [[12.5, 6], [10, 8], [10, 7]]],
-  ['deltoides-posterior', [[15, 13], [15, 10], [15, 9]]], ['extension-de-triceps-en-polea', [[60, 8], [55, 8], [50, 8]]],
-  ['crunch-abdominal', [[85, 10], [85, 9], [80, 10]]]] };
-function notesCard() {
-  if (db.notasBrazos) return '';
-  return `<section class="card" style="gap:10px"><b>Tu día de brazos</b><span class="small muted">Está listo para pasar al historial: 7 ejercicios, 21 series. ¿Qué día lo hiciste?</span>
-    <input class="field" id="notesDate" type="date" value="2026-12-31" max="${L.isoDate(new Date())}" aria-label="Fecha del día de brazos">
-    <div class="grid2"><button type="button" class="btn sm" data-act="notesNo">Ya lo anoté</button><button type="button" class="btn sm" style="color:var(--accent);font-weight:600" data-act="notesYes">Agregar</button></div></section>`;
-}
-function addNotes(date) {
-  const c = db.config, cp = c.exercises['curl-predicador'];
-  if (cp) { delete cp.archivado; if (!cp.escalas.some(e => e.includes(15))) cp.escalas.push([10, 12.5, 15, 17.5, 20]); }
-  c.extraColors = { ...(c.extraColors || {}), Brazos: '#64D2FF' };
-  db.sessions.push({ id: 'notas-brazos', date, day: NOTES.day, source: 'notas', exercises: NOTES.ex.filter(([id]) => exObj(id)).map(([id, st]) => ({ id, sets: st.map(([k, r]) => ({ kg: k, reps: r })) })) });
-  db.notasBrazos = 1; save();
 }
 
 function viewSerie() {
@@ -590,9 +578,10 @@ function restBlock() {
 // Sesiones pasadas del ejercicio, de la más nueva a la más antigua. La flecha compara la mejor serie con la sesión anterior.
 function historyList(id) {
   const h = L.history(db, id), all = ui.hist[id], best = L.points(db, id);
-  if (!h.length) return `<span class="small muted" style="text-align:center">Primera vez con este ejercicio.</span>`;
+  const ref = L.activeRef(db, id);
+  if (!h.length && !ref) return `<span class="small muted" style="text-align:center">Primera vez con este ejercicio.</span>`;
   const n = all ? h.length : Math.min(5, h.length), y = new Date().getFullYear();
-  let rows = '';
+  let rows = ref ? `<div class="hrow num"><span class="muted">Tus notas</span><span>${ref.sets.map(setTxt).join('<i>·</i>')}</span><span></span></div>` : '';
   for (let k = h.length - 1; k >= h.length - n; k--) {
     const cur = best[k], prev = best[k - 1];
     let m = '';
@@ -1123,8 +1112,6 @@ const act = {
   replace: () => { ui.replace = db.active.cur.id; ui.sheet = 'agregar'; },
   todaySets: d => { const a = db.active, l = a.ex[d.id].sets; if (+d.d > 0) { if (l.length < 10) l.push({ target: L.targetFor(db, d.id, l.length), done: null }); } else if (l.length > 1 && !l[l.length - 1].done) l.pop(); a.adjusted = true; const p = pending(); if (!a.ex[a.cur.id].sets[a.cur.i] && p) a.cur = p; save(); },
   todayRm: d => { const a = db.active; if (a.ex[d.id].sets.some(s => s.done)) return; a.order = a.order.filter(x => x !== d.id); delete a.ex[d.id]; a.adjusted = true; const p = pending(); a.cur = p || { id: a.order[0] || null, i: 0 }; save(); },
-  notesYes: () => { const v = document.getElementById('notesDate').value; if (!v) { toast('Elige la fecha'); return false; } addNotes(v); toast('Día de brazos agregado'); },
-  notesNo: () => { db.notasBrazos = 1; save(); },
   planSave: () => { const p = ui.plan, r = db.config.routines[p.rid]; r.days[p.day] = p.plan.map(x => x[0]); r.sets = r.sets || {}; p.plan.forEach(([id, n]) => { r.sets[p.day + '/' + id] = n; }); ui.plan = null; save(); toast('Rutina actualizada'); },
   closeSheet: () => { closeSheetThen(() => { ui.sheet = null; ui.adj = false; ui.replace = null; }); return false; },
   pickSet: d => { const a = db.active, i = +d.i; if (a.ex[a.cur.id].sets[i].done) { ui.edit = { id: a.cur.id, i }; ui.sheet = 'editar'; return; } ui.nav = i > a.cur.i ? 'push' : 'pop'; a.cur.i = i; save(); },
